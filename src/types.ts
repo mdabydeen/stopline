@@ -40,7 +40,7 @@ export interface Decider {
   evaluate(state: string, questions: Questions): Promise<Evaluation>;
 }
 
-export type ActionKind = "click" | "fill" | "goto" | "press";
+export type ActionKind = "click" | "fill" | "goto" | "press" | "tool";
 
 // What the agent wants to do, described from the DOM rather than from the
 // agent's own explanation of itself.
@@ -48,8 +48,15 @@ export type ProposedAction = {
   kind: ActionKind;
   // Human-readable target, e.g. `button "Post reply"` or `input[name=q]`.
   target: string;
-  // Value for fill, URL for goto.
+  // Value for fill, URL for goto, JSON arguments (already masked) for tool.
   value?: string;
+  // Facts about a WebMCP tool call. The description is the page's own claim
+  // about the tool; nothing here says what the handler really does.
+  tool?: {
+    description: string;
+    // True when at least one argument was masked in value.
+    maskedArguments: boolean;
+  };
   // DOM facts the hard rules use. The model never sees these as authority.
   element?: {
     tag?: string;

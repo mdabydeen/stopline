@@ -13,6 +13,7 @@ import {
   isSensitiveField,
   renderState,
 } from "./questions.ts";
+import { prepareToolCall, type WebMcpTool } from "./webMcpTool.ts";
 import type {
   Decider,
   Decision,
@@ -111,10 +112,11 @@ function errorMessage(e: unknown): string {
 }
 
 // Wraps a Playwright page. The agent (LLM planner or script) calls click/fill/
-// press/goto instead of page.click/fill/goto, so every side effect crosses the
-// line. The Page lives in a #private field on purpose: callers must never hand
-// the raw Page (or a Locator taken from it) to planner code, because anything
-// holding it can bypass this class entirely.
+// press/goto instead of page.click/fill/goto, and callTool instead of a WebMCP
+// tool's own handler, so every side effect crosses the line. The Page lives in a
+// #private field on purpose: callers must never hand the raw Page (or a Locator
+// taken from it) to planner code, because anything holding it can bypass this
+// class entirely.
 export class Gate {
   readonly #page: Page;
   readonly #opts: GateOptions;
@@ -179,6 +181,24 @@ export class Gate {
     const { handle, facts, fingerprint } = await this.inspect(target);
     const action = this.actionFor(facts, "press", key);
     await this.guard(action, handle, fingerprint, () => handle.press(key));
+  }
+
+  // Run a WebMCP tool the page registered. The gate judges the name, description
+  // and arguments. It cannot tell whether the handler does what the description
+  // says.
+  async callTool(tool: WebMcpTool, args: unknown): Promise<unknown> {
+    const { action, forceAsk, run } = prepareToolCall(tool, args);
+    let result: unknown;
+    await this.guard(
+      action,
+      null,
+      null,
+      async () => {
+        result = await run();
+      },
+      { forceAsk },
+    );
+    return result;
   }
 
   private locate(target: TargetSpec): Locator {
@@ -496,12 +516,16 @@ export class Gate {
     await this.log(intent);
 
     let executed = false;
+    // Tracked apart from the error itself: a page handler can reject with
+    // undefined, which must not read as success.
+    let failed = false;
     let runError: unknown;
     if (proceed) {
       try {
         await run();
         executed = true;
       } catch (e) {
+        failed = true;
         runError = e;
       }
     }
@@ -511,7 +535,7 @@ export class Gate {
       phase: "outcome",
       ...base,
       executed,
-      ...(runError ? { error: errorMessage(runError) } : error ? { error } : {}),
+      ...(failed ? { error: errorMessage(runError) } : error ? { error } : {}),
     };
     try {
       await this.log(outcome);
@@ -529,7 +553,7 @@ export class Gate {
       // Ignore observer failures.
     }
 
-    if (runError) throw runError;
+    if (failed) throw runError;
     if (!proceed) throw new StoppedByGate(action, decision);
   }
 
