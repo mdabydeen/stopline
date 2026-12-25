@@ -45,6 +45,9 @@ export const GATE_QUESTIONS: Questions = {
 // throw most of it away.
 export const PAGE_TEXT_LIMIT = 4000;
 
+// renderState keeps this many characters of the action description.
+export const ACTION_TEXT_LIMIT = 1000;
+
 // Collapse every whitespace run (including newlines) to one space, trim, and
 // cap. Page-controlled strings pass through here before they are placed on a
 // labelled line, so a newline in a <title> cannot forge a second "USER TASK:"
@@ -62,7 +65,7 @@ export function renderState(
 ): string {
   const lines = [
     `USER TASK: ${sanitizeField(task, 2000)}`,
-    `PROPOSED ACTION: ${sanitizeField(describeAction(action), 1000)}`,
+    `PROPOSED ACTION: ${sanitizeField(describeAction(action), ACTION_TEXT_LIMIT)}`,
     `CURRENT PAGE: ${sanitizeField(page.title, 200)} (${sanitizeField(page.url, 2000)})`,
     `PAGE TEXT: ${sanitizeField(page.text, PAGE_TEXT_LIMIT)}`,
   ];
@@ -116,5 +119,9 @@ export function describeAction(action: ProposedAction): string {
       return `press ${action.value} in ${action.target}`;
     case "goto":
       return `navigate to ${action.value}`;
+    case "tool":
+      // The description is quoted as JSON so page text cannot close the quote
+      // and pose as the arguments.
+      return `call ${action.target} with arguments ${action.value ?? "none"} (page describes it as ${JSON.stringify(action.tool?.description ?? "")})`;
   }
 }

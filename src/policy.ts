@@ -94,6 +94,10 @@ export function hardRules(
     add("ask", "presses Enter in a sensitive field");
   }
 
+  if (action.kind === "tool" && action.tool?.maskedArguments) {
+    add("ask", "passes a sensitive argument to a page tool");
+  }
+
   const origin = pageOrigin(page);
 
   const checkHref = (label: string) => {

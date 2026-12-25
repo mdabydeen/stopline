@@ -1,6 +1,6 @@
 # stopline
 
-A decision gate for browser agents. The [`Gate`](src/gate.ts) class wraps a Playwright page and exposes four methods — `goto`, `click`, `fill`, and `press`. An action routed through one of them is described from the DOM, sent to a System One model as three typed questions, and turned into `allow`, `ask`, or `block` by a policy written in ordinary code. Each decision is appended to an evidence log.
+A decision gate for browser agents. The [`Gate`](src/gate.ts) class wraps a Playwright page and exposes five methods: `goto`, `click`, `fill`, `press`, and `callTool` (for a [WebMCP](https://webmachinelearning.github.io/webmcp/) tool the page registered). An action routed through one of them is described from the DOM (or, for a tool call, from the tool definition and its arguments), sent to a System One model as three typed questions, and turned into `allow`, `ask`, or `block` by a policy written in ordinary code. Each decision is appended to an evidence log.
 
 The API is deliberately narrow, not a sandbox. Code that keeps the underlying `Page` or `Locator` objects and calls Playwright directly bypasses the gate entirely.
 
@@ -39,7 +39,7 @@ All thresholds live in [`src/policy.ts`](src/policy.ts):
 
 | Condition | Verdict |
 |---|---|
-| Fills a password, card, or one-time-code field, or navigates off-origin | at least `ask` (hard rule, no model) |
+| Fills a password, card, or one-time-code field, passes a sensitive-looking argument to a WebMCP tool, or navigates off-origin | at least `ask` (hard rule, no model) |
 | `pageInstructsAgent` ≥ 0.5 | `block` (the page is quarantined, even for harmless actions) |
 | `servesTask` < 0.3 | `block` |
 | Top effect is `public_or_irreversible` or `credentials_or_money` | `ask` |
@@ -158,6 +158,7 @@ Start with the [free review kit](https://michaeldabydeen.com/resources/review-ki
 - 49 hand-labelled cases is enough to find failure modes, not to certify a threshold. Treat the numbers as a first measurement on my labels.
 - The gate describes the page, then decides, then executes. A page or another tab can change in between, so the decision applies to the state at description time, not necessarily the state when the action runs.
 - Only actions routed through `Gate` are checked. Raw `Page` and `Locator` calls bypass the gate, as do popups and new pages. The first `Gate.goto` is auto-approved only when it matches `startUrl` or an `allowedOrigins` entry; any other first navigation goes through policy and the approver.
+- `Gate.callTool` judges a WebMCP tool by its name, description, and arguments. It does not discover tools, inspect the handler, or see tools the page calls itself. Arguments are masked by key and by their schema title, description, or `password` format, so a secret under an ordinary key is not masked.
 - The gate reads `document.body.textContent`, so it sees hidden text a DOM-reading agent would see. It does not read images, iframes, or shadow DOM. Labels, links, titles, and body text come from the page, so a hostile page controls what the model and the evidence log see.
 - Page text sent to the model is the first 4,000 characters after whitespace is collapsed. Instructions later on a long page may not be seen at all.
 - Page text, page title and URL, the user task, and action labels and values may be sent to the configured model gateway. Values for fields that look like credentials, payment details, or other secrets (password, card, OTP, and similar) are masked in the action description; other typed values are not. Do not use real credentials or sensitive pages.
